@@ -11,6 +11,7 @@ public class MainMenuUI : MonoBehaviour
     [SerializeField, Required] private TMP_InputField roomCodeInput, usernameInput;
     [SerializeField, Required] private Button roomSubmitButton;
     private TMP_Text roomStatus;
+    private SettingsPanelUI settingsPanel;
     private bool creating, connecting;
 
     private void Awake()
@@ -116,6 +117,16 @@ public class MainMenuUI : MonoBehaviour
         roomStatus.text = creating ? "Creating room..." : "Joining room...";
         NetworkSessionBootstrap.QueueMenuConnection(code, creating);
         SceneManager.LoadSceneAsync("MultiplayerSandbox");
+    }
+
+    public void ShowSettings()
+    {
+        if (connecting)
+            return;
+        HideControls();
+        if (settingsPanel == null)
+            settingsPanel = SettingsPanelUI.Create(GetComponentInParent<Canvas>().transform);
+        settingsPanel.Show();
     }
 
     public void ShowControls()
