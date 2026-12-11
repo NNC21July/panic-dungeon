@@ -17,6 +17,14 @@ public class AudioManager : MonoBehaviour
         Instance = this;
 
         SerializedFieldValidator.Validate(this);
+        GameAudioSettings audioSettings = GameAudioSettings.Load();
+        if (audioSettings != null)
+        {
+            audioSettings.RouteSfx(generalSfxSource);
+            audioSettings.RouteSfx(trapSfxSource, isTrap: true);
+        }
+        else
+            Debug.LogWarning("GameAudioSettings is missing. Sound effects may bypass volume preferences.");
     }
 
     private void OnDestroy()

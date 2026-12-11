@@ -4,8 +4,9 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
-// Phase 1: an interactive view only. No preferences or gameplay settings are changed.
+// Audio changes are live; display changes must be confirmed before saving.
 public class SettingsPanelUI : MonoBehaviour
 {
     [SerializeField] private RectTransform panel;
@@ -14,13 +15,22 @@ public class SettingsPanelUI : MonoBehaviour
     [SerializeField] private Toggle fullscreenToggle;
     [SerializeField] private TMP_Dropdown resolutionDropdown;
     [SerializeField] private Button[] bindingButtons;
-    [SerializeField] private Button resetButton, backButton, closeButton, applyButton;
-    [SerializeField] private TMP_Text statusLabel;
+    [SerializeField] private Button resetButton, backButton, closeButton;
     private CanvasGroup canvasGroup;
     private GameObject previousSelection;
     private Tween fadeTween;
     private bool initialized;
     private bool dropdownWasExpanded;
+    private GameSettingsManager settingsManager;
+    private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
+    private GameObject displayConfirmation;
+    private TMP_Text confirmationLabel;
+    private Button keepDisplayButton, revertDisplayButton;
+    private bool showingConfirmation;
+    private int refreshDisplayFrame = -1;
+    private SettingsRebindingUI rebinding;
+    private Button resetControlsButton;
+    private bool previousNavigationEvents;
 
     public static SettingsPanelUI Create(Transform parent)
     {
@@ -32,7 +42,7 @@ public class SettingsPanelUI : MonoBehaviour
 
     public void Configure(RectTransform panelRect, Slider[] sliders, TMP_Text[] labels,
         Toggle fullscreen, TMP_Dropdown resolution, Button[] bindings,
-        Button reset, Button back, Button close, Button apply, TMP_Text status)
+        Button reset, Button back, Button close)
     {
         panel = panelRect;
         volumeSliders = sliders;
@@ -43,8 +53,6 @@ public class SettingsPanelUI : MonoBehaviour
         resetButton = reset;
         backButton = back;
         closeButton = close;
-        applyButton = apply;
-        statusLabel = status;
     }
 
     public void Show()
@@ -53,8 +61,11 @@ public class SettingsPanelUI : MonoBehaviour
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         Initialize();
+        UpdateConfirmation();
         SettingsPanelFonts.Apply(transform);
-        ResetPreview();
+        RefreshAudioControls();
+        rebinding.RefreshLabels();
+        RefreshDisplayPreview();
         dropdownWasExpanded = false;
         Canvas.ForceUpdateCanvases();
         FitPanel();
@@ -70,47 +81,160 @@ public class SettingsPanelUI : MonoBehaviour
             return;
         initialized = true;
         canvasGroup = GetComponent<CanvasGroup>();
+        settingsManager = GameSettingsManager.Instance;
         for (int i = 0; i < volumeSliders.Length; i++)
         {
             int index = i;
-            volumeSliders[i].onValueChanged.AddListener(value => volumeLabels[index].text = $"{Mathf.RoundToInt(value * 100f)}%");
+            volumeSliders[i].onValueChanged.AddListener(value => UpdateAudioValue(index, value));
         }
         foreach (Button button in bindingButtons)
-            button.onClick.AddListener(() => statusLabel.text = "Key rebinding will be connected in a later phase.");
-        resetButton.onClick.AddListener(ResetPreview);
+            button.interactable = settingsManager.InputSettings != null;
+        fullscreenToggle.interactable = true;
+        resolutionDropdown.interactable = true;
+        fullscreenToggle.onValueChanged.AddListener(_ => PreviewDisplay());
+        resolutionDropdown.onValueChanged.AddListener(_ => PreviewDisplay());
+        resetButton.onClick.AddListener(ResetDefaults);
         backButton.onClick.AddListener(Close);
         closeButton.onClick.AddListener(Close);
-        applyButton.interactable = false;
+        resetButton.GetComponentInChildren<TMP_Text>(true).text = "RESET AUDIO";
+        // Old prefab instances may still contain the retired Apply button.
+        Transform oldApply = panel.Find("Apply");
+        if (oldApply != null) oldApply.gameObject.SetActive(false);
+        TMP_Text hint = panel.Find("ControlsHint")?.GetComponent<TMP_Text>();
+        if (hint != null) hint.text = "Move order: Up, Left, Down, Right. Arrows also work.";
+        resetControlsButton = SettingsPanelBuilder.BuildResetControlsButton(panel);
+        rebinding = gameObject.AddComponent<SettingsRebindingUI>();
+        rebinding.Initialize(settingsManager, bindingButtons, panel);
+        rebinding.CaptureChanged += OnCaptureChanged;
+        resetControlsButton.onClick.AddListener(rebinding.ResetControls);
+        displayConfirmation = SettingsPanelBuilder.BuildDisplayConfirmation(panel, out confirmationLabel,
+            out keepDisplayButton, out revertDisplayButton);
+        keepDisplayButton.onClick.AddListener(() => settingsManager.ConfirmDisplay());
+        revertDisplayButton.onClick.AddListener(() => settingsManager.RevertDisplay());
+        displayConfirmation.SetActive(false);
     }
 
-    private void ResetPreview()
+    private void UpdateAudioValue(int index, float value)
     {
-        float[] defaults = { 1f, 0.7f, 1f };
+        settingsManager.SetAudioVolume(index, value);
+        volumeLabels[index].text = $"{Mathf.RoundToInt(value * 100f)}%";
+    }
+
+    private void RefreshAudioControls()
+    {
+        GameSettingsData settings = settingsManager.GetSettingsCopy();
+        float[] values = { settings.masterVolume, settings.musicVolume, settings.sfxVolume };
         for (int i = 0; i < volumeSliders.Length; i++)
         {
-            volumeSliders[i].SetValueWithoutNotify(defaults[i]);
-            volumeLabels[i].text = $"{Mathf.RoundToInt(defaults[i] * 100f)}%";
+            volumeSliders[i].SetValueWithoutNotify(values[i]);
+            volumeLabels[i].text = $"{Mathf.RoundToInt(values[i] * 100f)}%";
         }
+    }
+
+    private void ResetDefaults()
+    {
+        settingsManager.ResetAudio();
+        RefreshAudioControls();
+    }
+
+    private void PreviewDisplay()
+    {
+        if (resolutions.Count == 0 || settingsManager.DisplayPreviewActive) return;
+        Vector2Int resolution = resolutions[resolutionDropdown.value];
+        resolutionDropdown.Hide();
+        settingsManager.PreviewDisplay(resolution.x, resolution.y, fullscreenToggle.isOn);
+        UpdateConfirmation();
+    }
+
+    private void RefreshDisplayPreview()
+    {
         fullscreenToggle.SetIsOnWithoutNotify(Screen.fullScreen);
-        resolutionDropdown.ClearOptions();
-        // These are preview choices, not a list of validated display modes yet.
-        resolutionDropdown.AddOptions(new System.Collections.Generic.List<string>
+        resolutions.Clear();
+        foreach (Resolution resolution in Screen.resolutions)
         {
-            $"{Screen.width} x {Screen.height} (current)", "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440"
-        });
-        resolutionDropdown.SetValueWithoutNotify(0);
+            Vector2Int size = new Vector2Int(resolution.width, resolution.height);
+            if (!resolutions.Contains(size)) resolutions.Add(size);
+        }
+        Vector2Int current = new Vector2Int(Screen.width, Screen.height);
+        if (!resolutions.Contains(current)) resolutions.Add(current);
+        resolutions.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
+        List<string> options = new List<string>();
+        foreach (Vector2Int size in resolutions) options.Add($"{size.x} x {size.y}");
+        resolutionDropdown.ClearOptions();
+        resolutionDropdown.AddOptions(options);
+        resolutionDropdown.SetValueWithoutNotify(resolutions.IndexOf(current));
         resolutionDropdown.RefreshShownValue();
-        statusLabel.text = "UI PREVIEW - changes are not applied or saved yet.";
     }
 
     private void LateUpdate()
     {
+        if (!initialized) return;
         FitPanel();
+        if (rebinding.IsCapturing)
+        {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) rebinding.Cancel();
+            return;
+        }
+        if (rebinding.FinishedFrame == Time.frameCount) return;
+        UpdateConfirmation();
+        if (refreshDisplayFrame >= 0 && Time.frameCount > refreshDisplayFrame)
+        {
+            refreshDisplayFrame = -1;
+            RefreshDisplayPreview();
+        }
         bool dropdownOpen = resolutionDropdown.IsExpanded;
         // The dropdown may consume Escape earlier in this frame. Do not close both menus.
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && !dropdownOpen && !dropdownWasExpanded)
-            Close();
+        {
+            if (settingsManager.DisplayPreviewActive) settingsManager.RevertDisplay();
+            else Close();
+        }
         dropdownWasExpanded = dropdownOpen;
+    }
+
+    private void UpdateConfirmation()
+    {
+        bool active = settingsManager.DisplayPreviewActive;
+        if (showingConfirmation != active)
+        {
+            showingConfirmation = active;
+            displayConfirmation.SetActive(active);
+            SetPanelInteractable(!active);
+            if (active) revertDisplayButton.Select();
+            else
+            {
+                refreshDisplayFrame = Time.frameCount;
+                backButton.Select();
+            }
+        }
+        if (active)
+            confirmationLabel.text = $"Keep these display settings?\nReverting in {Mathf.CeilToInt(settingsManager.DisplaySecondsRemaining)} seconds";
+    }
+
+    private void SetPanelInteractable(bool interactable)
+    {
+        foreach (Slider slider in volumeSliders) slider.interactable = interactable;
+        foreach (Button button in bindingButtons) button.interactable = interactable && settingsManager.InputSettings != null;
+        fullscreenToggle.interactable = resolutionDropdown.interactable = interactable;
+        resetButton.interactable = backButton.interactable = closeButton.interactable = interactable;
+        resetControlsButton.interactable = interactable && settingsManager.InputSettings != null;
+    }
+
+    private void OnCaptureChanged(bool capturing)
+    {
+        SetPanelInteractable(!capturing);
+        if (EventSystem.current == null) return;
+        if (capturing)
+        {
+            previousNavigationEvents = EventSystem.current.sendNavigationEvents;
+            EventSystem.current.sendNavigationEvents = false;
+            EventSystem.current.SetSelectedGameObject(null);
+        }
+        else
+        {
+            EventSystem.current.sendNavigationEvents = previousNavigationEvents;
+            if (isActiveAndEnabled) backButton.Select();
+        }
     }
 
     private void FitPanel()
@@ -133,5 +257,11 @@ public class SettingsPanelUI : MonoBehaviour
     private void OnDisable()
     {
         fadeTween?.Kill();
+        rebinding?.Cancel();
+        if (settingsManager != null)
+        {
+            settingsManager.RevertDisplay();
+            settingsManager.FlushSave();
+        }
     }
 }

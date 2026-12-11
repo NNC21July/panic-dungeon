@@ -16,7 +16,7 @@ public class NetworkMatchUI : NetworkBehaviour
     private NetworkMatchManager matchManager;
     private NetworkPerformanceUI performanceUI;
     private NetworkCharacterSelectionUI selectionUI;
-    private NetworkSessionUI sessionUI;
+    private GameplayMenuUI sessionUI;
     private NetworkSpectatorUI spectatorUI;
     private NetworkResultsUI resultsUI;
 
@@ -36,7 +36,7 @@ public class NetworkMatchUI : NetworkBehaviour
         {
             performanceUI = NetworkPerformanceUI.Create(Runner, timerText);
             selectionUI = NetworkCharacterSelectionUI.Create(matchManager, timerText);
-            sessionUI = NetworkSessionUI.Create(Runner, timerText);
+            sessionUI = GameplayMenuUI.Create(timerText, Runner);
             spectatorUI = NetworkSpectatorUI.Create(matchManager, timerText);
             resultsUI = NetworkResultsUI.Create(matchManager, timerText);
         }

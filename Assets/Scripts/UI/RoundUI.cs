@@ -9,6 +9,7 @@ public class RoundUI : MonoBehaviour
     [SerializeField, Required] private RoundManager roundManager;
     [SerializeField, Required] private TMP_Text countdown, timer, result;
     [SerializeField, Required] private GameObject roundOverPanel, darkOverlay;
+    private GameplayMenuUI gameplayMenu;
 
     private void Awake()
     {
@@ -43,6 +44,18 @@ public class RoundUI : MonoBehaviour
                 result.text = roundManager.RoundResult;
                 break;
         }
+    }
+
+    private void Start()
+    {
+        // Multiplayer installs its own runner-scoped menu through NetworkMatchUI.
+        if (Fusion.NetworkRunner.GetRunnerForGameObject(gameObject) == null)
+            gameplayMenu = GameplayMenuUI.Create(timer);
+    }
+
+    private void OnDestroy()
+    {
+        if (gameplayMenu != null) Destroy(gameplayMenu.gameObject);
     }
 
     private static void SetActiveIfChanged(GameObject target, bool active)

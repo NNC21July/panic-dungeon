@@ -65,18 +65,50 @@ public static class SettingsPanelBuilder
         Label("MenuLabel", panel, "Close menu", new Vector2(186f, -114f), new Vector2(200f, 48f), 28f, ink);
         Button escape = MakeButton("MenuBinding", panel, "ESC", new Vector2(454f, -114f), new Vector2(277f, 58f), wood);
         escape.interactable = false;
-        TMP_Text hint = Label("ControlsHint", panel, "Binding buttons are placeholders for now.", new Vector2(340f, -196f), new Vector2(510f, 48f), 21f, ink);
+        TMP_Text hint = Label("ControlsHint", panel, "Move order: Up, Left, Down, Right. Arrows also work.", new Vector2(340f, -196f), new Vector2(510f, 48f), 21f, ink);
         hint.alignment = TextAlignmentOptions.Center;
 
-        TMP_Text status = Label("Status", panel, "UI PREVIEW - changes are not applied or saved yet.", new Vector2(0f, -275f), new Vector2(1120f, 35f), 20f, ink);
-        status.alignment = TextAlignmentOptions.Center;
-        Button reset = MakeButton("ResetDefaults", panel, "RESET DEFAULTS", new Vector2(-406f, -326f), new Vector2(300f, 58f), wood);
+        Button reset = MakeButton("ResetDefaults", panel, "RESET AUDIO", new Vector2(-406f, -326f), new Vector2(300f, 58f), wood);
         Button back = MakeButton("Back", panel, "BACK", new Vector2(0f, -326f), new Vector2(242f, 58f), wood);
-        Button apply = MakeButton("Apply", panel, "APPLY (SOON)", new Vector2(406f, -326f), new Vector2(300f, 58f), new Color(0.55f, 0.16f, 0.10f));
-        apply.interactable = false;
-        controller.Configure(panel, sliders, values, fullscreen, resolution, bindings, reset, back, close, apply, status);
+        BuildResetControlsButton(panel);
+        controller.Configure(panel, sliders, values, fullscreen, resolution, bindings, reset, back, close);
         SettingsPanelFonts.Apply(root);
         return controller;
+    }
+
+    public static Button BuildResetControlsButton(Transform parent)
+    {
+        Transform existing = parent.Find("ResetControls");
+        if (existing != null) return existing.GetComponent<Button>();
+        return MakeButton("ResetControls", parent, "RESET CONTROLS", new Vector2(406f, -326f), new Vector2(300f, 58f), wood);
+    }
+
+    public static GameObject BuildRebindingPrompt(Transform parent, out TMP_Text message)
+    {
+        Image overlay = Box("RebindingPrompt", parent, Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0.85f));
+        Stretch(overlay.rectTransform);
+        overlay.raycastTarget = true;
+        Image card = Box("RebindingCard", overlay.transform, Vector2.zero, new Vector2(1050f, 360f), wood);
+        message = Label("Message", card.transform, "Press a key...", Vector2.zero, new Vector2(1000f, 320f), 28f, cream);
+        message.alignment = TextAlignmentOptions.Center;
+        SettingsPanelFonts.Apply(overlay.transform);
+        return overlay.gameObject;
+    }
+
+    public static GameObject BuildDisplayConfirmation(Transform parent, out TMP_Text message,
+        out Button keep, out Button revert)
+    {
+        Image overlay = Box("DisplayConfirmation", parent, Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0.85f));
+        Stretch(overlay.rectTransform);
+        overlay.raycastTarget = true;
+        Image card = Box("ConfirmationCard", overlay.transform, Vector2.zero, new Vector2(760f, 260f), wood);
+        card.raycastTarget = true;
+        message = Label("Message", card.transform, "Keep these display settings?", new Vector2(0f, 45f), new Vector2(720f, 100f), 30f, cream);
+        message.alignment = TextAlignmentOptions.Center;
+        keep = MakeButton("Keep", card.transform, "KEEP CHANGES", new Vector2(-175f, -70f), new Vector2(300f, 58f), wood);
+        revert = MakeButton("Revert", card.transform, "REVERT", new Vector2(175f, -70f), new Vector2(300f, 58f), wood);
+        SettingsPanelFonts.Apply(overlay.transform);
+        return overlay.gameObject;
     }
 
     private static void Heading(Transform parent, string text, Vector2 position, float width)

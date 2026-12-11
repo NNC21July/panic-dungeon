@@ -19,6 +19,11 @@ public class ResultsAudio : MonoBehaviour
             source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 0f;
+            GameAudioSettings audioSettings = GameAudioSettings.Load();
+            if (audioSettings != null)
+                audioSettings.RouteSfx(source);
+            else
+                Debug.LogWarning("GameAudioSettings is missing. Results sounds may bypass volume preferences.");
         }
         source.Stop();
         this.settings = settings;

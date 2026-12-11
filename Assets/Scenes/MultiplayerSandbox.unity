@@ -611,7 +611,7 @@ MonoBehaviour:
   StartMode: 1
   AutoStartAs: 3
   AutoHideGUI: 1
-  AutoClients: 2
+  AutoClients: 3
   ClientStartDelay: 0.1
   ServerPort: 0
   DefaultRoomName: panic-dungeon-test
@@ -1177,7 +1177,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 2
 --- !u!1 &2100000030
@@ -1222,7 +1222,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 3
 --- !u!1 &2100000040
@@ -1267,7 +1267,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 4
 --- !u!1 &2100000050
@@ -1312,7 +1312,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 5
 --- !u!1 &2100000060
@@ -1357,7 +1357,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 6
 --- !u!1 &2100000070
@@ -1402,7 +1402,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 7
 --- !u!1 &2100000080
@@ -1447,7 +1447,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 8
 --- !u!1 &2100000090
@@ -1492,7 +1492,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e28715a907284924895ea433141fa1e7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkSpawnPoint
   order: 9
 --- !u!1660057539 &9223372036854775807

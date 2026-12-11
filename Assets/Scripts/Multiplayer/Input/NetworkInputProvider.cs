@@ -14,6 +14,7 @@ public class NetworkInputProvider : MonoBehaviour
     private Vector2 aimDirection = Vector2.right;
     private Camera inputCamera;
     private int suppressInputThroughFrame = -1;
+    public bool MenuInputBlocked { get; private set; }
 
     private void Awake()
     {
@@ -25,7 +26,7 @@ public class NetworkInputProvider : MonoBehaviour
 
     private void Update()
     {
-        if (!networkRunner.ProvideInput || Time.frameCount <= suppressInputThroughFrame)
+        if (!networkRunner.ProvideInput || MenuInputBlocked || Time.frameCount <= suppressInputThroughFrame)
         {
             accumulatedButtons = default;
             return;
@@ -54,7 +55,7 @@ public class NetworkInputProvider : MonoBehaviour
 
     public void CollectInput(NetworkRunner runner, NetworkInput input)
     {
-        if (!runner.ProvideInput || Time.frameCount <= suppressInputThroughFrame)
+        if (!runner.ProvideInput || MenuInputBlocked || Time.frameCount <= suppressInputThroughFrame)
         {
             input.Set(default(NetworkInputData));
             return;
@@ -78,6 +79,12 @@ public class NetworkInputProvider : MonoBehaviour
         resetAccumulatedButtons = false;
         // Do not turn the Cancel/Leave UI click into a sword attack on the next tick.
         suppressInputThroughFrame = Time.frameCount + 1;
+    }
+
+    public void SetMenuInputBlocked(bool blocked)
+    {
+        MenuInputBlocked = blocked;
+        ClearMenuInput();
     }
 
     private void UpdateAimDirection()

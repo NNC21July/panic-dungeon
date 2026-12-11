@@ -1666,6 +1666,20 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 850661489}
   m_CullTransparentMesh: 1
+--- !u!114 &941774079
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1581613494}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67245e5489784515923e349c6657983b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SinglePlayerTrapDirector
+  trapController: {fileID: 1581613496}
+  enemySpawner: {fileID: 107502594}
 --- !u!1 &947267145
 GameObject:
   m_ObjectHideFlags: 0
@@ -2893,6 +2907,7 @@ MonoBehaviour:
   useFixedRoomSeed: 0
   spawnTraps: 1
   roomSeed: 12345
+  additionalPlayerSpawns: []
 --- !u!1 &1320489635
 GameObject:
   m_ObjectHideFlags: 0
@@ -4733,20 +4748,6 @@ MonoBehaviour:
   warningSfx: {fileID: 8300000, guid: 952536754de5f6b469f897be0ed37f0e, type: 3}
   trapSetup: {fileID: 1581613497}
   hazardWarningUI: {fileID: 662368481}
---- !u!114 &941774079
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1581613494}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 67245e5489784515923e349c6657983b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SinglePlayerTrapDirector
-  trapController: {fileID: 1581613496}
-  enemySpawner: {fileID: 107502594}
 --- !u!114 &1581613497
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6067,6 +6068,18 @@ PrefabInstance:
       propertyPath: m_Camera
       value: 
       objectReference: {fileID: 519420031}
+    - target: {fileID: 2090041174427001459, guid: 221f658bf9ae5aa429f6e5824bcde998, type: 3}
+      propertyPath: m_Color.b
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2090041174427001459, guid: 221f658bf9ae5aa429f6e5824bcde998, type: 3}
+      propertyPath: m_Color.g
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2090041174427001459, guid: 221f658bf9ae5aa429f6e5824bcde998, type: 3}
+      propertyPath: m_Color.r
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 3504763636399915632, guid: 221f658bf9ae5aa429f6e5824bcde998, type: 3}
       propertyPath: swingAngle
       value: 120
