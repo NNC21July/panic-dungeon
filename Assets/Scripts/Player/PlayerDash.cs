@@ -1,22 +1,21 @@
+using NaughtyAttributes;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(PlayerMovement))]
-[RequireComponent(typeof(PlayerInput))]
-[RequireComponent(typeof(Health))]
 
 public class PlayerDash : MonoBehaviour
 {
-    [SerializeField] private float dashSpeed = 14f, dashDuration = 0.15f, dashCooldown = 1f;
-
-    [SerializeField] private ParticleSystem dustEffect;
-    [SerializeField] private AnimationCurve dashSpeedCurve;
+    [SerializeField, Required] private PlayerTuning playerTuning;
+    [SerializeField, Required] private ParticleSystem dustEffect;
     private Rigidbody2D rb;
     private PlayerMovement playerMovement;
     private Health health;
+    [ShowNonSerializedField]
     private bool isDashing = false, canDash = true;
     private Vector2 dashDirection;
+    [ShowNonSerializedField]
     private float dashTimer = 0f, cooldownTimer = 0f;
 
     private void Awake()
@@ -26,7 +25,8 @@ public class PlayerDash : MonoBehaviour
         rb = GetComponent<Rigidbody2D>();
         playerMovement = GetComponent<PlayerMovement>();
         health = GetComponent<Health>();
-        health.OnDeath += HandleDeath;
+        if (health != null)
+            health.OnDeath += HandleDeath;
     }
 
     private void Update()
@@ -38,7 +38,7 @@ public class PlayerDash : MonoBehaviour
             {
                 isDashing = false;
                 canDash = false;
-                cooldownTimer = dashCooldown;
+                cooldownTimer = playerTuning.DashCooldown;
             }
         }
         if (!canDash)
@@ -54,21 +54,37 @@ public class PlayerDash : MonoBehaviour
         if (!isDashing)
             return;
 
-        float t = 1f - Mathf.Clamp01(dashTimer / dashDuration);
-        float speedMultiplier = Mathf.Max(0f, dashSpeedCurve.Evaluate(t));
-        rb.linearVelocity = dashDirection * dashSpeed * speedMultiplier;
+        float progress = 1f - dashTimer / playerTuning.DashDuration;
+        rb.linearVelocity = PlayerMovementMotion.CalculateDashVelocity(
+            dashDirection,
+            playerTuning.DashSpeed,
+            progress,
+            playerTuning.DashSpeedCurve
+        );
     }
 
     public void Dash(InputAction.CallbackContext context)
     {
-        if (!context.performed || !canDash || isDashing || health.IsDead)
-            return;
+        if (context.performed)
+            TryDash();
+    }
+
+    public bool TryDash()
+    {
+        if (!isActiveAndEnabled || !canDash || isDashing || (health != null && health.IsDead))
+            return false;
 
         dashDirection = playerMovement.GetLastMoveDirection();
         isDashing = true;
-        dashTimer = dashDuration;
+        dashTimer = playerTuning.DashDuration;
 
-        float angle = Mathf.Atan2(-dashDirection.y, -dashDirection.x) * Mathf.Rad2Deg;
+        PlayDashEffect(dashDirection);
+        return true;
+    }
+
+    public void PlayDashEffect(Vector2 direction)
+    {
+        float angle = Mathf.Atan2(-direction.y, -direction.x) * Mathf.Rad2Deg;
         dustEffect.transform.localRotation = Quaternion.Euler(0f, 0f, angle);
         dustEffect.Play();
     }
@@ -80,8 +96,24 @@ public class PlayerDash : MonoBehaviour
 
     private void HandleDeath(DamageInfo damageInfo)
     {
+        StopDash();
+    }
+
+    public void CancelDash()
+    {
+        if (isDashing)
+        {
+            canDash = false;
+            cooldownTimer = playerTuning.DashCooldown;
+        }
         isDashing = false;
+        dashTimer = 0f;
         rb.linearVelocity = Vector2.zero;
+    }
+
+    public void StopDash()
+    {
+        CancelDash();
         enabled = false;
     }
 
@@ -97,6 +129,7 @@ public class PlayerDash : MonoBehaviour
 
     private void OnDestroy()
     {
-        health.OnDeath -= HandleDeath;
+        if (health != null)
+            health.OnDeath -= HandleDeath;
     }
 }

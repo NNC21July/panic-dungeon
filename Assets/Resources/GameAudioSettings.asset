@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6941b48acefd4ac9ad900ca81b9f950f, type: 3}
+  m_Name: GameAudioSettings
+  m_EditorClassIdentifier: 
+  mixer: {fileID: 24100000, guid: f2acc238ca57bb4479999d69a6eb132b, type: 2}
+  sfxGroup: {fileID: 8337016219623290158, guid: f2acc238ca57bb4479999d69a6eb132b, type: 2}
+  trapGroup: {fileID: 1345688277720663630, guid: f2acc238ca57bb4479999d69a6eb132b, type: 2}
+  musicGroup: {fileID: 5268063648569707053, guid: f2acc238ca57bb4479999d69a6eb132b, type: 2}

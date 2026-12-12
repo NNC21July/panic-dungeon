@@ -1,5 +1,8 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Mathematics;
+using NaughtyAttributes;
 using UnityEngine;
 
 [RequireComponent(typeof(SpriteRenderer))]
@@ -8,26 +11,50 @@ using UnityEngine;
 public class Spike : MonoBehaviour
 {
     private static readonly WaitForFixedUpdate FixedUpdateWait = new WaitForFixedUpdate();
-    [SerializeField, Min(0.01f)] private float moveDuration = 5f;
-    [SerializeField, Min(0f)] private float damageAmount = 25f, minLaneOverlap = 0f;
-    [SerializeField] private Color warningFlashColor;
-    [SerializeField] private ParticleSystem impactEffect;
-    [SerializeField] private AudioClip impactSfx;
-    [SerializeField] private Collider2D solidTipCollider;
-    [SerializeField] private Transform tipPoint;
-    [SerializeField] private SpriteRenderer pillarBody;
+    [SerializeField, BoxGroup("Movement and Damage"), Min(0.01f)] private float moveDuration = 5f;
+    [SerializeField, BoxGroup("Movement and Damage"), Min(0f)] private float damageAmount = 25f, minLaneOverlap = 0f;
+    [SerializeField, BoxGroup("Feedback")] private Color warningFlashColor;
+    [SerializeField, BoxGroup("Feedback"), Required] private ParticleSystem impactEffect;
+    [SerializeField, BoxGroup("Feedback"), Required] private AudioClip impactSfx;
+    [SerializeField, BoxGroup("Body References"), Required] private Collider2D solidTipCollider;
+    [SerializeField, BoxGroup("Body References"), Required] private Transform tipPoint;
+    [SerializeField, BoxGroup("Body References"), Required] private SpriteRenderer pillarBody;
     private Vector2 originPos, targetPos, blockedAt = new Vector2(0, 0);
     private SpriteRenderer spriteRenderer;
     private Color originalColor;
     private Coroutine warningCoroutine, moveCoroutine;
-    private bool isAttacking = false, isBlocked = false;
+    private bool isAttacking = false, isBlocked = false, isCycleActive = false;
     private PolygonCollider2D spikeCollider;
     private Rigidbody2D rb;
     private HashSet<IDamageable> damagedTargets;
     private float blockedPathProgress;
+    private bool isWarning, isRetracting;
+    private float warningBlend;
+    private int impactCount;
+    private RigidbodyInterpolation2D originalInterpolation;
+    public Vector2 BodyPosition => rb.position;
+    public PolygonCollider2D DamageCollider => spikeCollider;
+    [ShowNativeProperty]
+    public bool IsWarning => isWarning;
+    [ShowNativeProperty]
+    public bool IsAttacking => isAttacking;
+    [ShowNativeProperty]
+    public bool IsRetracting => isRetracting;
+    [ShowNativeProperty]
+    public bool IsCycleActive => isCycleActive;
+    [ShowNativeProperty]
+    public bool IsBlocked => isBlocked;
+    public bool IsSolid => solidTipCollider.enabled;
+    public float WarningBlend => warningBlend;
+    [ShowNativeProperty]
+    public int ImpactCount => impactCount;
     public float MoveDuration => moveDuration;
+    public float BlockedPathProgress => blockedPathProgress;
     public Vector2 TipPos => tipPoint.position;
     public Vector2 AttackDir => (targetPos - originPos).normalized;
+    public Func<IDamageable, DamageInfo, bool> DamageContactHandler { get; set; }
+    public event Action<Spike, float> CollisionStopped;
+    public bool ResolveContactsLocally { get; set; } = true;
 
     private void Awake()
     {
@@ -35,6 +62,7 @@ public class Spike : MonoBehaviour
         spriteRenderer = GetComponent<SpriteRenderer>();
         spikeCollider = GetComponent<PolygonCollider2D>();
         rb = GetComponent<Rigidbody2D>();
+        originalInterpolation = rb.interpolation;
         damagedTargets = new HashSet<IDamageable>();
         originalColor = spriteRenderer.color;
         SetDamageActive(false);
@@ -64,6 +92,11 @@ public class Spike : MonoBehaviour
 
     public void ForceIdle()
     {
+        isCycleActive = false;
+        isWarning = false;
+        isRetracting = false;
+        warningBlend = 0f;
+
         if (warningCoroutine != null)
         {
             StopCoroutine(warningCoroutine);
@@ -86,6 +119,7 @@ public class Spike : MonoBehaviour
 
     public void BeginWarning(float newWarningDuration, float newWarningFlashDuration)
     {
+        isWarning = true;
         newWarningDuration = Mathf.Max(0.01f, newWarningDuration);
         newWarningFlashDuration = Mathf.Max(0.01f, newWarningFlashDuration);
         SetDamageActive(false);
@@ -97,6 +131,11 @@ public class Spike : MonoBehaviour
 
     public void BeginAttack()
     {
+        isCycleActive = true;
+        isWarning = false;
+        isRetracting = false;
+        warningBlend = 0f;
+
         if (warningCoroutine != null)
         {
             StopCoroutine(warningCoroutine);
@@ -114,7 +153,7 @@ public class Spike : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (!isAttacking || isBlocked)
+        if (!ResolveContactsLocally || !isAttacking || isBlocked)
             return;
 
         int otherLayer = other.gameObject.layer;
@@ -122,7 +161,7 @@ public class Spike : MonoBehaviour
         if (otherLayer == GameLayers.Obstacle) // stops when hitting an obstacle
         {
             if (solidTipCollider.bounds.max.x >= other.bounds.min.x + minLaneOverlap && solidTipCollider.bounds.min.x <= other.bounds.max.x - minLaneOverlap) // check if spike and obstacle overlaps horizontally
-                StopInPlace(true);
+                StopFromCollision();
             return;
         }
 
@@ -136,14 +175,18 @@ public class Spike : MonoBehaviour
         if (damagedTargets.Contains(damageable))
             return;
 
-        if (!damageable.TakeDamage(new DamageInfo(damageAmount, gameObject, DamageType.Spike)))
+        DamageInfo damageInfo = new DamageInfo(damageAmount, gameObject, DamageType.Spike);
+        bool contactAccepted = DamageContactHandler != null ? DamageContactHandler(damageable, damageInfo) : damageable.TakeDamage(damageInfo);
+        if (!contactAccepted)
             return;
+
         damagedTargets.Add(damageable);
-        StopInPlace(true);
+        StopFromCollision();
     }
 
     public void PrepareRetract()
     {
+        isRetracting = true;
         SetDamageActive(false);
         if (moveCoroutine != null)
         {
@@ -170,8 +213,16 @@ public class Spike : MonoBehaviour
         isAttacking = active;
     }
 
+    private void StopFromCollision()
+    {
+        StopInPlace(true);
+        CollisionStopped?.Invoke(this, blockedPathProgress);
+    }
+
     public void StopInPlace(bool playImpactEffect)
     {
+        isWarning = false;
+        warningBlend = 0f;
         if (warningCoroutine != null)
         {
             StopCoroutine(warningCoroutine);
@@ -192,10 +243,13 @@ public class Spike : MonoBehaviour
 
     private void PlayImpactEffect()
     {
+        impactCount++;
         impactEffect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         impactEffect.Play();
         AudioManager.Instance?.PlayTrapSfx(impactSfx, 0.15f);
-        CameraShake.Instance?.AddShake();
+
+        CameraShake cameraShake = CameraShake.FindInScene(gameObject.scene);
+        cameraShake?.AddShake();
     }
 
     private IEnumerator WarningFlash(float warningDuration, float warningFlashDuration)
@@ -206,6 +260,7 @@ public class Spike : MonoBehaviour
             timer += Time.deltaTime;
 
             float t = Mathf.PingPong(timer / (warningFlashDuration / 2f), 1f);
+            warningBlend = t;
 
             Color lerped = Color.Lerp(originalColor, warningFlashColor, t);
             lerped.a = originalColor.a;
@@ -215,6 +270,7 @@ public class Spike : MonoBehaviour
             yield return null;
         }
         spriteRenderer.color = originalColor;
+        warningBlend = 0f;
         warningCoroutine = null;
     }
 
@@ -235,6 +291,42 @@ public class Spike : MonoBehaviour
             PlayImpactEffect();
         moveCoroutine = null;
         SetDamageActive(false);
+    }
+
+    public void SetPlaybackControlled(bool controlled)
+    {
+        ForceIdle();
+        rb.interpolation = controlled ? RigidbodyInterpolation2D.None : originalInterpolation;
+    }
+
+    public void ApplyPlayback(Vector2 position, bool solid, float flashBlend, bool playImpact)
+    {
+        // The picture and its colliders use the same position, with no second smoothing pass.
+        rb.position = position;
+        transform.position = new Vector3(position.x, position.y, transform.position.z);
+        SetDamageActive(false);
+        solidTipCollider.enabled = solid;
+        Color color = Color.Lerp(originalColor, warningFlashColor, flashBlend);
+        color.a = originalColor.a;
+        spriteRenderer.color = color;
+        if (playImpact)
+            PlayImpactEffect();
+    }
+
+    public bool TryApplyReportedDamage(IDamageable damageable, Vector2 contactPosition)
+    {
+        // A delayed report must never restart a retraction or resurrect an idle spike.
+        if (!isCycleActive || isRetracting || isBlocked || damageable == null || damagedTargets.Contains(damageable))
+            return false;
+        if (!damageable.TakeDamage(new DamageInfo(damageAmount, gameObject, DamageType.Spike)))
+            return false;
+
+        damagedTargets.Add(damageable);
+        rb.position = contactPosition;
+        rb.MovePosition(contactPosition);
+        transform.position = new Vector3(contactPosition.x, contactPosition.y, transform.position.z);
+        StopFromCollision();
+        return true;
     }
 
 }

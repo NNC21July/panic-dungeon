@@ -158,17 +158,6 @@
                 },
                 {
                     "name": "",
-                    "id": "7e3ba9b3-b9d4-48af-b3b0-6205b58022b8",
-                    "path": "<Keyboard>/leftShift",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Dash",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
                     "id": "776f4c24-bb55-4687-95bd-f0e8fdd76ddb",
                     "path": "<Mouse>/leftButton",
                     "interactions": "",

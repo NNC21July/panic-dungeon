@@ -1,21 +1,24 @@
 using System.Collections;
 using System.Collections.Generic;
+using NaughtyAttributes;
 using UnityEngine;
 
 public class EnemySpawner : MonoBehaviour
 {
-    [SerializeField] private ZombieAI zombiePrefab;
-    [SerializeField] private RoomGenerator roomGen;
-    [SerializeField] private float spawnDelay = 10f;
-    [SerializeField] private int maxEnemiesAlive = 4;
-    [SerializeField] private Transform player;
-    [SerializeField, Min(0f)] private float minSpawnDist = 3f, spawnPadding = 0.1f;
-    [SerializeField] private LayerMask blockedSpawnLayers;
+    [SerializeField, BoxGroup("References"), Required] private ZombieAI zombiePrefab;
+    [SerializeField, BoxGroup("References"), Required] private RoomGenerator roomGen;
+    [SerializeField, BoxGroup("Spawning")] private float spawnDelay = 10f;
+    [SerializeField, BoxGroup("Spawning")] private int maxEnemiesAlive = 4;
+    [SerializeField, BoxGroup("References"), Required] private Transform player;
+    [SerializeField, BoxGroup("Spawning"), Min(0f)] private float minSpawnDist = 3f, spawnPadding = 0.1f;
+    [SerializeField, BoxGroup("Spawning")] private LayerMask blockedSpawnLayers;
     private bool spawning = false, spawnPaused;
     private float zombieSpawnCheckRadius;
     private Coroutine spawnCoroutine;
     private List<ZombieAI> activeEnemies;
     private DifficultyScaler difficultyScaler;
+    private PhysicsScene2D physicsScene;
+    private readonly List<Vector2> playerPositions = new();
 
     private void Awake()
     {
@@ -28,6 +31,8 @@ public class EnemySpawner : MonoBehaviour
         Vector3 scale = zombieCollider.transform.localScale;
         float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
         zombieSpawnCheckRadius = zombieCollider.radius * maxScale + spawnPadding;
+
+        physicsScene = gameObject.scene.GetPhysicsScene2D();
     }
 
     public void StartSpawning(DifficultyScaler difficultyScaler)
@@ -71,20 +76,11 @@ public class EnemySpawner : MonoBehaviour
         spawnPos = default;
         if (roomGen.OpenFloorPos.Count == 0)
             return false;
-        float minSpawnDistSqr = minSpawnDist * minSpawnDist;
+        playerPositions.Clear();
+        playerPositions.Add(player.position);
         int startIdx = Random.Range(0, roomGen.OpenFloorPos.Count);
-        for (int i = 0; i < roomGen.OpenFloorPos.Count; i++)
-        {
-            int idx = (startIdx + i) % roomGen.OpenFloorPos.Count;
-            Vector2 candidate = roomGen.OpenFloorPos[idx];
-            float distSqr = ((Vector2)player.position - candidate).sqrMagnitude;
-            if (distSqr >= minSpawnDistSqr && SpawnSpaceChecker.IsCircleAreaClear(candidate, zombieSpawnCheckRadius, blockedSpawnLayers))
-            {
-                spawnPos = candidate;
-                return true;
-            }
-        }
-        return false;
+        return EnemySpawnRules.TryFindPosition(roomGen.OpenFloorPos, playerPositions, minSpawnDist, startIdx,
+            candidate => SpawnSpaceChecker.IsCircleAreaClear(candidate, zombieSpawnCheckRadius, blockedSpawnLayers, physicsScene), out spawnPos);
     }
 
     private IEnumerator Spawn()

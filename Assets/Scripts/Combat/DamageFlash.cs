@@ -1,27 +1,38 @@
 using System.Collections;
 using UnityEngine;
 
-[RequireComponent(typeof(Health))]
 [RequireComponent(typeof(SpriteRenderer))]
 public class DamageFlash : MonoBehaviour
 {
-    private Health health;
-    private SpriteRenderer spriteRenderer;
     [SerializeField] private Color flashColor;
     [SerializeField] private float flashDuration;
+    private Health health;
+    private SpriteRenderer spriteRenderer;
     private Color originalColor;
     private Coroutine flashCoroutine;
+    private NetworkHealth networkHealth;
 
     private void Awake()
     {
-        health = GetComponent<Health>();
+        networkHealth = GetComponent<NetworkHealth>();
+        if (networkHealth == null)
+            health = GetComponent<Health>();
+        if (networkHealth == null && health == null)
+        {
+            Debug.LogError("DamageFlash requires either Health or NetworkHealth.", this);
+            enabled = false;
+            return;
+        }
         spriteRenderer = GetComponent<SpriteRenderer>();
         originalColor = spriteRenderer.color;
     }
 
     private void OnEnable()
     {
-        health.OnDamaged += HandleDamaged;
+        if (networkHealth != null)
+            networkHealth.OnDamaged += HandleNetworkDamaged;
+        else if (health != null)
+            health.OnDamaged += HandleDamaged;
     }
 
     private void OnDisable()
@@ -32,14 +43,40 @@ public class DamageFlash : MonoBehaviour
             flashCoroutine = null;
         }
         spriteRenderer.color = originalColor;
-        health.OnDamaged -= HandleDamaged;
+        if (networkHealth != null)
+            networkHealth.OnDamaged -= HandleNetworkDamaged;
+        else if (health != null)
+            health.OnDamaged -= HandleDamaged;
     }
 
-    private void HandleDamaged(DamageInfo damageInfo)
+    private void HandleNetworkDamaged()
     {
+        if (networkHealth.SuppressPresentedFlash)
+            return;
+        PlayFlash();
+    }
+
+    private void HandleDamaged(DamageInfo _)
+    {
+        PlayFlash();
+    }
+
+    public void PlayFlash()
+    {
+        if (!isActiveAndEnabled)
+            return;
         if (flashCoroutine != null)
             StopCoroutine(flashCoroutine);
         flashCoroutine = StartCoroutine(Flash());
+    }
+
+    public void SetBaseColor(Color color)
+    {
+        if (originalColor == color)
+            return;
+        originalColor = color;
+        if (flashCoroutine == null)
+            spriteRenderer.color = originalColor;
     }
 
     private IEnumerator Flash()

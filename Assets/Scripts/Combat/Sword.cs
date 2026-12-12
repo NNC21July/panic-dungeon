@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
+using NaughtyAttributes;
 using UnityEngine;
 
 [RequireComponent(typeof(BoxCollider2D))]
 [RequireComponent(typeof(SpriteRenderer))]
 public class Sword : MonoBehaviour
 {
-    [SerializeField] private float damage = 35f;
-    [SerializeField] private TrailRenderer swingTrail;
+    [SerializeField, Required] private PlayerTuning playerTuning;
+    [SerializeField, Required] private TrailRenderer swingTrail;
     private SpriteRenderer spriteRenderer;
     private BoxCollider2D swordCollider;
     private GameObject owner;
@@ -58,7 +59,9 @@ public class Sword : MonoBehaviour
         if (hitTargets.Contains(damageable))
             return;
 
-        damageable.TakeDamage(new DamageInfo(damage, owner, DamageType.Melee));
+        damageable.TakeDamage(
+            new DamageInfo(playerTuning.SwordDamage, owner, DamageType.Melee)
+        );
         hitTargets.Add(damageable);
     }
 }

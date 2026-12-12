@@ -1,21 +1,22 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using NaughtyAttributes;
 using UnityEngine;
 
 [RequireComponent(typeof(SpriteRenderer))]
 public class ArrowShooter : MonoBehaviour
 {
-    [SerializeField] private Arrow arrowPrefab;
-    [SerializeField] private PoisonArrow poisonArrowPrefab;
-    [SerializeField, Range(0f, 1f)] private float poisonArrowChance = 0.2f;
-    [SerializeField] private Color warningFlashColor;
-    [SerializeField] private SpriteRenderer warningLine;
-    [SerializeField, Range(0f, 1f)] private float warningLineAlpha = 0.75f;
-    [SerializeField] private AudioClip fireSfx;
-    [SerializeField] private Sprite chevronSprite;
-    [SerializeField, Min(0.01f)] private float chevronSpacing = 1f, chevronSpeed = 4f;
-    [SerializeField] private Color chevronColor = Color.white;
+    [SerializeField, BoxGroup("Projectiles"), Required] private Arrow arrowPrefab;
+    [SerializeField, BoxGroup("Projectiles"), Required] private PoisonArrow poisonArrowPrefab;
+    [SerializeField, BoxGroup("Projectiles"), Range(0f, 1f)] private float poisonArrowChance = 0.2f;
+    [SerializeField, BoxGroup("Warning")] private Color warningFlashColor;
+    [SerializeField, BoxGroup("Warning"), Required] private SpriteRenderer warningLine;
+    [SerializeField, BoxGroup("Warning"), Range(0f, 1f)] private float warningLineAlpha = 0.75f;
+    [SerializeField, BoxGroup("Audio"), Required] private AudioClip fireSfx;
+    [SerializeField, BoxGroup("Chevrons"), Required] private Sprite chevronSprite;
+    [SerializeField, BoxGroup("Chevrons"), Min(0.01f)] private float chevronSpacing = 1f, chevronSpeed = 4f;
+    [SerializeField, BoxGroup("Chevrons")] private Color chevronColor = Color.white;
     private SpriteRenderer spriteRenderer;
     private Color originalColor, warningLineOriginalColor;
     private Vector2 fireDirection;
@@ -25,7 +26,11 @@ public class ArrowShooter : MonoBehaviour
     private readonly List<SpriteRenderer> chevrons = new();
     private float localWarningLineLength, chevronStartX, chevronOffset, actualChevronSpacing;
     private int chevronCount;
+    [ShowNativeProperty]
     public bool IsActive => isActive;
+    public event Action<Arrow> ArrowSpawned;
+    public bool CanSpawnArrows { get; set; } = true;
+    public Func<ArrowShooter, Arrow, Vector2, Arrow> SpawnHandler { get; set; }
 
     private void Awake()
     {
@@ -34,7 +39,7 @@ public class ArrowShooter : MonoBehaviour
         spriteRenderer = GetComponent<SpriteRenderer>();
         originalColor = spriteRenderer.color;
         warningLineOriginalColor = warningLine.color;
-        warningLine.enabled = false;
+        warningLine.gameObject.SetActive(false);
     }
 
     public void Configure(Vector2 direction, float worldWarningLineLength, float shooterHalfWidth)
@@ -85,17 +90,38 @@ public class ArrowShooter : MonoBehaviour
             StopCoroutine(warningCoroutine);
 
         ResetWarningVisuals();
-        warningLine.enabled = true;
+        warningLine.gameObject.SetActive(true);
         SetChevronsVisible(true);
         warningCoroutine = StartCoroutine(WarningFlash());
     }
 
     private void Fire()
     {
-        Arrow arrowInstance = Instantiate(SelectArrow(), transform.position, Quaternion.identity);
+        if (CanSpawnArrows)
+        {
+            Arrow selectedPrefab = SelectArrow(), arrowInstance;
 
-        arrowInstance.Initialize(fireDirection, gameObject);
+            if (SpawnHandler != null)
+                arrowInstance = SpawnHandler(this, selectedPrefab, fireDirection);
+            else // single player
+            {
+                arrowInstance = Instantiate(
+                    selectedPrefab,
+                    transform.position,
+                    Quaternion.identity
+                );
 
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(
+                    arrowInstance.gameObject,
+                    gameObject.scene
+                );
+
+                arrowInstance.Initialize(fireDirection, gameObject);
+            }
+
+            if (arrowInstance != null)
+                ArrowSpawned?.Invoke(arrowInstance);
+        }
         AudioManager.Instance?.PlayTrapSfx(fireSfx, 0.15f);
     }
 
@@ -122,7 +148,8 @@ public class ArrowShooter : MonoBehaviour
             chevronSR.sprite = chevronSprite;
             chevronSR.color = chevronColor;
             chevronSR.sortingOrder = warningLine.sortingOrder + 1;
-            chevronSR.enabled = false;
+            chevronSR.enabled = true;
+            chevronObj.SetActive(false);
 
             float warningLineHeight = warningLine.sprite.bounds.size.y * Mathf.Abs(warningLine.transform.localScale.y),
             chevronSpriteHeight = chevronSR.sprite.bounds.size.y,
@@ -140,7 +167,7 @@ public class ArrowShooter : MonoBehaviour
     private void SetChevronsVisible(bool visible)
     {
         foreach (SpriteRenderer chevron in chevrons)
-            chevron.enabled = visible;
+            chevron.gameObject.SetActive(visible);
     }
 
     private void AnimateChevrons(float dt)
@@ -204,13 +231,14 @@ public class ArrowShooter : MonoBehaviour
     {
         spriteRenderer.color = originalColor;
         warningLine.color = warningLineOriginalColor;
-        warningLine.enabled = false;
+        warningLine.gameObject.SetActive(false);
         SetChevronsVisible(false);
         warningCoroutine = null;
     }
 
     private void OnDisable()
     {
+        warningLine.gameObject.SetActive(false);
         SetChevronsVisible(false);
     }
 

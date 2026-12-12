@@ -1,10 +1,15 @@
+using NaughtyAttributes;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Health))]
 public class ZombieAI : MonoBehaviour
 {
-    [SerializeField] private float moveSpeed = 2.5f, attackRange = 0.8f, attackDamage = 15f, attackCooldown = 1f;
+    [SerializeField, Required] private ZombieTuning zombieTuning;
+    [SerializeField, Min(0.1f)] private float deathFadeDuration = 0.5f;
+    [SerializeField, Range(0f, 1f)] private float deathBrightness = 0.6f;
+    private ZombieDeathVisual deathVisual;
+    private float deathElapsed;
     private Rigidbody2D rb;
     private Transform target;
     private Health health, targetHealth;
@@ -13,13 +18,25 @@ public class ZombieAI : MonoBehaviour
 
     private void Awake()
     {
+        SerializedFieldValidator.Validate(this);
         rb = GetComponent<Rigidbody2D>();
         health = GetComponent<Health>();
+        deathVisual = GetComponent<ZombieDeathVisual>();
+        if (deathVisual == null)
+            deathVisual = gameObject.AddComponent<ZombieDeathVisual>();
         health.OnDeath += HandleDeath;
     }
 
     private void Update()
     {
+        if (health.IsDead)
+        {
+            deathElapsed += Time.deltaTime;
+            deathVisual.ShowDeath(deathBrightness, 1f - deathElapsed / Mathf.Max(0.1f, deathFadeDuration));
+            if (deathElapsed >= Mathf.Max(0.1f, deathFadeDuration))
+                Destroy(gameObject);
+            return;
+        }
         if (target == null)
         {
             target = GetTarget();
@@ -33,7 +50,7 @@ public class ZombieAI : MonoBehaviour
         }
         if (!canAttack)
         {
-            attackCooldownTimer -= Time.deltaTime;
+            attackCooldownTimer = ZombieRules.AdvanceCooldown(attackCooldownTimer, Time.deltaTime);
             if (attackCooldownTimer <= 0f)
                 canAttack = true;
         }
@@ -41,11 +58,12 @@ public class ZombieAI : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (target != null && !targetHealth.IsDead)
+        if (health.IsDead)
+            return;
+        if (target != null && targetHealth != null && !targetHealth.IsDead)
         {
-            float sqrDist = ((Vector2)target.position - rb.position).sqrMagnitude;
-            if (sqrDist > attackRange * attackRange)
-                rb.MovePosition(Vector2.MoveTowards(rb.position, target.position, moveSpeed * Time.fixedDeltaTime));
+            if (!ZombieRules.IsInAttackRange(rb.position, target.position, zombieTuning.AttackRange))
+                rb.MovePosition(ZombieRules.MoveTowards(rb.position, target.position, zombieTuning.MoveSpeed, Time.fixedDeltaTime));
             else if (canAttack)
             {
                 rb.linearVelocity = Vector2.zero;
@@ -57,10 +75,10 @@ public class ZombieAI : MonoBehaviour
     private void Attack()
     {
         canAttack = false;
-        attackCooldownTimer = attackCooldown;
+        attackCooldownTimer = zombieTuning.AttackCooldown;
         if (targetHealth != null && !targetHealth.IsDead)
         {
-            targetHealth.TakeDamage(new DamageInfo(attackDamage, gameObject, DamageType.Zombie));
+            ZombieRules.ApplyAttack(targetHealth, zombieTuning.AttackDamage, gameObject);
             if (targetHealth.IsDead)
             {
                 target = null;
@@ -72,7 +90,16 @@ public class ZombieAI : MonoBehaviour
 
     private void HandleDeath(DamageInfo damageInfo)
     {
-        Destroy(gameObject);
+        target = null;
+        targetHealth = null;
+        canAttack = false;
+        rb.linearVelocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+        rb.simulated = false;
+        foreach (Collider2D bodyCollider in GetComponentsInChildren<Collider2D>())
+            bodyCollider.enabled = false;
+        deathElapsed = 0f;
+        deathVisual.ShowDeath(deathBrightness, 1f);
     }
 
     private void OnDestroy()

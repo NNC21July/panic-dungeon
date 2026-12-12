@@ -1,33 +1,44 @@
 using System.Collections;
-using System.Collections.Generic;
+using NaughtyAttributes;
 using UnityEngine;
 
 public class TrapController : MonoBehaviour
 {
-    [SerializeField, Min(0.01f)] private float initSpikeInterval = 3f;
-    [SerializeField, Min(0.01f)] private float minSpikeInterval = 0.5f;
-    [SerializeField, Min(0.01f)] private float spikeIntervalReduction = 0.2f;
-    [SerializeField, Min(0.01f)] private float initWarningDuration = 3f;
-    [SerializeField, Min(0.01f)] private float minWarningDuration = 0.9f;
-    [SerializeField, Min(0.01f)] private float warningDurationReduction = 0.1f;
-    [SerializeField, Min(0.01f)] private float warningFlashDuration = 0.5f;
-    [SerializeField, Min(0.01f)] private float spikeRetractDelay = 2f;
-    [SerializeField, Min(0.01f)] private float initEnemySpawnInterval = 5f;
-    [SerializeField, Min(0.01f)] private float minEnemySpawnInterval = 1.5f;
-    [SerializeField, Min(0.01f)] private float enemySpawnIntervalReduction = 0.1f;
-    [SerializeField, Min(0.01f)] private float diffScaleInterval = 6f;
-    [SerializeField] private EnemySpawner enemySpawner;
-    [SerializeField] private AudioClip warningSfx;
-    [SerializeField] private TrapSetup trapSetup;
-    [SerializeField] private HazardWarningUI hazardWarningUI;
-    private bool roundActive = false;
-    private Coroutine trapCoroutine, diffScaleCoroutine;
+    [SerializeField, BoxGroup("Pattern Timing"), Min(0.01f)] private float initSpikeInterval = 3f;
+    [SerializeField, BoxGroup("Pattern Timing"), Min(0.01f)] private float minSpikeInterval = 0.5f;
+    [SerializeField, BoxGroup("Pattern Timing"), Min(0.01f)] private float spikeIntervalReduction = 0.2f;
+    [SerializeField, BoxGroup("Warning"), Min(0.01f)] private float initWarningDuration = 3f;
+    [SerializeField, BoxGroup("Warning"), Min(0.01f)] private float minWarningDuration = 0.9f;
+    [SerializeField, BoxGroup("Warning"), Min(0.01f)] private float warningDurationReduction = 0.1f;
+    [SerializeField, BoxGroup("Warning"), Min(0.01f)] private float warningFlashDuration = 0.5f;
+    [SerializeField, BoxGroup("Pattern Timing"), Min(0.01f)] private float spikeRetractDelay = 2f;
+    [SerializeField, BoxGroup("Enemy Spawning"), Min(0.01f)] private float initEnemySpawnInterval = 5f;
+    [SerializeField, BoxGroup("Enemy Spawning"), Min(0.01f)] private float minEnemySpawnInterval = 1.5f;
+    [SerializeField, BoxGroup("Enemy Spawning"), Min(0.01f)] private float enemySpawnIntervalReduction = 0.1f;
+    [SerializeField, BoxGroup("Difficulty"), Min(0.01f)] private float diffScaleInterval = 6f;
+    [SerializeField, BoxGroup("Warning"), Required] private AudioClip warningSfx;
+    [SerializeField, BoxGroup("References"), Required] private TrapSetup trapSetup;
+    [SerializeField, BoxGroup("References"), Required] private HazardWarningUI hazardWarningUI;
+    private Coroutine commandedPatternCoroutine;
     private DifficultyScaler difficultyScaler;
     private SpikePattern topSpikes, bottomSpikes;
     private ArrowPattern leftArrows, rightArrows;
     private ITrapPattern curPattern;
-    private List<ITrapPattern> patterns;
-    private int prevPatternIdx = -1;
+    private static readonly TrapPatternId[] PatternIds = {
+        TrapPatternId.TopSpikes,
+        TrapPatternId.BottomSpikes,
+        TrapPatternId.LeftArrows,
+        TrapPatternId.RightArrows
+        };
+    private TrapPatternId previousPatternId = TrapPatternId.None;
+    private bool remoteSpikeWarning, remoteWarningBeeped;
+    private bool remoteWarningIsTop;
+    public bool HasActivePattern => curPattern != null || commandedPatternCoroutine != null;
+    public float CurrentWarningDuration => difficultyScaler.CurWarningDuration;
+    public float CurrentPatternInterval => difficultyScaler.CurSpikeInterval;
+    public float DifficultyScaleInterval => diffScaleInterval;
+    public DifficultyScaler DifficultyScaler => difficultyScaler;
+    public bool EnemySpawningPaused => curPattern?.PreventsEnemySpawning ?? false;
 
     private void Awake()
     {
@@ -48,47 +59,6 @@ public class TrapController : MonoBehaviour
 
         leftArrows = new ArrowPattern(trapSetup.LeftArrowShooters, warningSfx, warningFlashDuration);
         rightArrows = new ArrowPattern(trapSetup.RightArrowShooters, warningSfx, warningFlashDuration);
-
-        patterns = new List<ITrapPattern> { topSpikes, bottomSpikes, leftArrows, rightArrows };
-    }
-
-    public void StartTraps()
-    {
-        if (roundActive)
-            return;
-
-        topSpikes.Reset();
-        bottomSpikes.Reset();
-
-        roundActive = true;
-        difficultyScaler.Reset();
-
-        if (trapCoroutine != null)
-            StopCoroutine(trapCoroutine);
-        trapCoroutine = StartCoroutine(Trap());
-        if (diffScaleCoroutine != null)
-            StopCoroutine(diffScaleCoroutine);
-        diffScaleCoroutine = StartCoroutine(DiffScale());
-
-        enemySpawner.StartSpawning(difficultyScaler);
-    }
-
-    public void StopTraps()
-    {
-        curPattern?.Cancel();
-        curPattern = null;
-        roundActive = false;
-        if (trapCoroutine != null)
-        {
-            StopCoroutine(trapCoroutine);
-            trapCoroutine = null;
-        }
-        if (diffScaleCoroutine != null)
-        {
-            StopCoroutine(diffScaleCoroutine);
-            diffScaleCoroutine = null;
-        }
-        enemySpawner.StopSpawning();
     }
 
     public void ResetTraps()
@@ -97,43 +67,108 @@ public class TrapController : MonoBehaviour
         bottomSpikes.Reset();
     }
 
-    private ITrapPattern SelectRandomPattern()
+    public void ResetForNewRound()
     {
-        if (patterns.Count == 0)
-            return null;
+        CancelCurrentPattern();
+        ResetTraps();
+        previousPatternId = TrapPatternId.None;
+        difficultyScaler.Reset();
+    }
 
-        if (patterns.Count == 1)
-            return patterns[0];
+    public bool StartPattern(TrapPatternId patternId, float warningDuration)
+    {
+        if (HasActivePattern)
+            return false;
+        if (GetPattern(patternId) == null)
+            return false;
+        commandedPatternCoroutine = StartCoroutine(RunCommandedPattern(patternId, warningDuration));
+        return true;
+    }
 
-        int selectedIdx;
+    public void CancelCurrentPattern()
+    {
+        if (commandedPatternCoroutine != null)
+        {
+            StopCoroutine(commandedPatternCoroutine);
+            commandedPatternCoroutine = null;
+        }
+        curPattern?.Cancel();
+        curPattern = null;
+    }
+
+    public void PresentSpikeWarning(bool visible, bool isTop, float flashBlend)
+    {
+        if (visible && (!remoteSpikeWarning || remoteWarningIsTop != isTop))
+            hazardWarningUI.ShowSpikeWarning(isTop);
+        else if (!visible && remoteSpikeWarning)
+            hazardWarningUI.HideSpikeWarning();
+
+        if (visible && flashBlend >= 0.5f && !remoteWarningBeeped)
+            AudioManager.Instance?.PlayTrapSfx(warningSfx, 0.15f);
+        remoteWarningBeeped = visible && flashBlend >= 0.5f;
+        remoteSpikeWarning = visible;
+        remoteWarningIsTop = isTop;
+    }
+
+    public void IncreaseDifficulty()
+    {
+        difficultyScaler.IncreaseDiff();
+    }
+
+    public bool PatternPreventsEnemySpawning(TrapPatternId patternId)
+    {
+        ITrapPattern pattern = GetPattern(patternId);
+        return pattern?.PreventsEnemySpawning ?? false;
+    }
+
+    public float GetPatternDuration(TrapPatternId patternId, float warningDuration)
+    {
+        ITrapPattern pattern = GetPattern(patternId);
+        return pattern?.GetDuration(warningDuration) ?? 0f;
+    }
+
+    public TrapPatternId SelectRandomPatternId()
+    {
+        TrapPatternId selectedId;
         do
-            selectedIdx = Random.Range(0, patterns.Count);
-        while (selectedIdx == prevPatternIdx);
-        prevPatternIdx = selectedIdx;
-        return patterns[selectedIdx];
+        {
+            int index = Random.Range(0, PatternIds.Length);
+            selectedId = PatternIds[index];
+        }
+        while (selectedId == previousPatternId);
+        previousPatternId = selectedId;
+        return selectedId;
     }
 
-    private IEnumerator Trap()
+    private ITrapPattern GetPattern(TrapPatternId patternId)
     {
-        while (roundActive)
+        return patternId switch
         {
-            curPattern = SelectRandomPattern();
-            enemySpawner.SetSpawnPaused(curPattern.PreventsEnemySpawning);
-            yield return curPattern.Run(difficultyScaler.CurWarningDuration);
+            TrapPatternId.TopSpikes => topSpikes,
+            TrapPatternId.BottomSpikes => bottomSpikes,
+            TrapPatternId.LeftArrows => leftArrows,
+            TrapPatternId.RightArrows => rightArrows,
+            _ => null
+        };
+    }
+
+    public IEnumerator RunPattern(TrapPatternId patternId, float warningDuration)
+    {
+        ITrapPattern selectedPattern = GetPattern(patternId);
+
+        if (selectedPattern == null || selectedPattern.IsActive)
+            yield break;
+
+        curPattern = selectedPattern;
+        yield return selectedPattern.Run(warningDuration);
+
+        if (curPattern == selectedPattern)
             curPattern = null;
-            enemySpawner.SetSpawnPaused(false);
-
-            yield return new WaitForSeconds(difficultyScaler.CurSpikeInterval);
-        }
-        trapCoroutine = null;
     }
 
-    private IEnumerator DiffScale()
+    private IEnumerator RunCommandedPattern(TrapPatternId patternId, float warningDuration)
     {
-        while (roundActive)
-        {
-            yield return new WaitForSeconds(diffScaleInterval);
-            difficultyScaler.IncreaseDiff();
-        }
+        yield return RunPattern(patternId, warningDuration);
+        commandedPatternCoroutine = null;
     }
 }
