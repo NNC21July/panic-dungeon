@@ -1,0 +1,9 @@
+{
+    "name": "TweenBaker.Editor.Tests",
+    "references": ["TweenBaker.Editor"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "overrideReferences": true,
+    "precompiledReferences": ["DOTween.dll", "nunit.framework.dll"],
+    "autoReferenced": false
+}

@@ -16,8 +16,8 @@ MonoBehaviour:
   roomHeight: 16
   tileSize: 1
   edgePadding: 2
-  spikeWidth: 2
+  spikeWidth: 1
   arrowShooterSpacing: 1
-  obstacleSize: {x: 2, y: 2}
-  minObstacleCount: 6
-  maxObstacleCount: 9
+  obstacleSize: {x: 1, y: 1}
+  minObstacleCount: 10
+  maxObstacleCount: 13

@@ -1,0 +1,5 @@
+{
+    "name": "TweenBaker.Editor",
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
